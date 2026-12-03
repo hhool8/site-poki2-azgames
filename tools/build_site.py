@@ -35,7 +35,7 @@ DATA = ROOT / "data"
 DIST = ROOT / "dist"
 MAIN_SITE_CSS = ROOT / "src" / "styles" / "main.css"
 # main.css is a vendored copy of poki2.online's 04-source/css/style.css
-# (copied 2026-11-24, sha256 1dcc3f6ecccf3385f48839a23dbf86f326713c825f669d56d84be78d50062286).
+# (copied 2026-11-24, sha256 8332286a784edbb10297631fbdf4df62cd1a0b4506bf6515ecbd4763114e210e).
 # If the main portal's stylesheet changes, re-run `python3 tools/sync_main_css.py <path>` and rebuild.
 
 # `NOW` was a hardcoded constant (`dt.date(2026, 11, 6)`), frozen on the day the
@@ -420,9 +420,20 @@ class Site:
 
     def render(self, body: str, *, title: str, description: str, path: str,
                body_class: str = "", schema: str = "", og_type: str = "website",
-               og_image: str = "/favicon.svg", head_extra: str = "") -> str:
-        canonical = self.domain + path
+               og_image: str = "/favicon.svg", head_extra: str = "",
+               canonical: str | None = None, noindex: bool = False) -> str:
+        # `canonical` and `noindex` exist for exactly one caller: the error page.
+        # Measured 2026-12-04 — `/404.html` is 308-redirected by the platform to
+        # `/404`, so a self-canonical at `/404.html` names an address no visitor
+        # ends up on, and an error document should not compete as a page in its
+        # own right. The apex host's 404.html already did this correctly
+        # (`noindex,nofollow` + canonical to the root), so this mirrors it
+        # instead of inventing a third convention.
+        canonical = canonical if canonical is not None else (self.domain + path)
         out = self.base_tpl
+        if noindex:
+            head_extra = ('<meta name="robots" content="noindex, nofollow">'
+                          + head_extra)
         replacements = {
             "{{TITLE}}": esc(title),
             "{{DESCRIPTION}}": esc(description),
@@ -969,7 +980,8 @@ class Site:
                'Try the full catalogue:</p><p><a class="btn btn-primary" href="/games/">Browse all games →</a></p></div>'
         (DIST / "404.html").write_text(
             self.render(body, title="Page not found | AZ Games", description="Page not found.",
-                        path="/404.html", body_class="error-page")
+                        path="/404.html", body_class="error-page",
+                        canonical=self.domain + "/", noindex=True)
         )
 
         # sitemap — per-URL lastmod from the fingerprint history, not the build date

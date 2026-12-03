@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Theme restore runs before first paint. Placing this after the stylesheet
+       would paint the dark palette first and then flash to light for every
+       returning visitor who chose day mode. It is inlined, not deferred, for
+       exactly that reason. -->
+  <script>(function(){try{var m=localStorage.getItem('poki2_theme');if(m!=='light'&&m!=='dark')m='dark';document.documentElement.setAttribute('data-theme',m);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>
   <title>{{TITLE}}</title>
   <meta name="description" content="{{DESCRIPTION}}">
   <meta name="google-adsense-account" content="{{ADS_CLIENT}}">
@@ -45,6 +50,13 @@
         </ul>
       </li>
       <li><a href="/search/">Search</a></li>
+      <li class="mobile-theme-item">
+        <span>Theme</span>
+        <div class="poki2-theme" role="group" aria-label="Theme">
+          <button type="button" data-theme="light" aria-label="Switch to day theme">DAY</button>
+          <button type="button" data-theme="dark" aria-label="Switch to night theme">NIGHT</button>
+        </div>
+      </li>
     </ul>
 
     <div class="nav-search-wrap" id="nav-search-wrap">
@@ -54,6 +66,11 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </button>
       </form>
+    </div>
+
+    <div class="poki2-theme site-theme" role="group" aria-label="Theme">
+      <button type="button" data-theme="light" aria-label="Switch to day theme">DAY</button>
+      <button type="button" data-theme="dark" aria-label="Switch to night theme">NIGHT</button>
     </div>
 
     <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
@@ -102,5 +119,33 @@
   </footer>
 
   <script src="/app.js?v={{ASSET_V}}" defer></script>
+  <script>
+  /* Theme switcher. The CSS already carries the light palette (27
+     :root[data-theme="light"] rules, vendored from the main site); this only
+     flips the attribute and remembers the choice. Marking the active button is
+     done from the current attribute so a restored preference lights the right
+     one on load. */
+  (function(){
+    var KEY='poki2_theme';
+    function apply(mode){
+      mode = (mode==='light') ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', mode);
+      try{ localStorage.setItem(KEY, mode); }catch(e){}
+      var btns=document.querySelectorAll('.poki2-theme button[data-theme]');
+      for(var i=0;i<btns.length;i++){
+        var on = btns[i].getAttribute('data-theme')===mode;
+        btns[i].classList.toggle('on', on);
+        btns[i].setAttribute('aria-pressed', on ? 'true':'false');
+      }
+    }
+    document.addEventListener('click', function(e){
+      var b=e.target && e.target.closest ? e.target.closest('.poki2-theme button[data-theme]') : null;
+      if(!b) return;
+      e.preventDefault();
+      apply(b.getAttribute('data-theme'));
+    });
+    apply(document.documentElement.getAttribute('data-theme'));
+  })();
+  </script>
 </body>
 </html>

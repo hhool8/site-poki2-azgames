@@ -111,6 +111,14 @@
 .tb-btn.tb-favorited { color: #ec4899; }
 .tb-btn.tb-favorited svg { fill: rgba(236, 72, 153, .25); }
 #tb-like-count { font-variant-numeric: tabular-nums; min-width: 2ch; }
+/* The two share buttons carry a text glyph instead of an <svg>, so they never
+   picked up the 18px icon box: measured 19x24 (#tb-x 23x24) against 28x29 for
+   every icon button, i.e. below the WCAG 2.5.8 24x24 floor and visually a
+   different size from their neighbours. Give the glyph the same box the icons
+   get. Same rule, same numbers as poki2.online's game.html — the player
+   toolbar is one component in two stylesheets, and both now say this. */
+.tb-btn.tb-glyph { justify-content: center; min-width: 32px; min-height: 24px; font-size: .95rem; font-weight: 700; }
+.tb-btn.tb-glyph > span { display: block; width: 18px; line-height: 18px; text-align: center; }
 
 /* Theater mode: the whole player goes fixed, stage keeps 16:9 */
 .player.theater-mode {
@@ -128,6 +136,28 @@
   #tb-x, #tb-facebook { display: none; }
   .game-toolbar { padding: 0 .4rem; }
   .tb-btn { padding: .35rem .3rem; }
+}
+
+/* ===== Nav: theme switch =====
+   The vendored main.css hides the bar-level switch on narrow screens with
+   `.poki2-page .site-nav .site-theme{display:none}` — scoped to a body class
+   this site does not use (`{{BODY_CLASS}}` is home-page / game-page / ...), so
+   the rule never matched here and the 104x34 control stayed in the phone
+   navbar. Scoping it to this site's own nav keeps the shared copy untouched
+   while restoring the intended behaviour: one switch in the bar on desktop,
+   one inside the open menu on mobile.
+
+   The breakpoint is 768, not 900: main.css collapses `.nav-links` and reveals
+   `#nav-toggle` at 768. Hiding the bar switch above that would leave 769-900
+   with no switch anywhere — measured as `visibleSwitchers=1 / 0 / 0` at
+   1440 / 900 / 768 before this was corrected. Hide it exactly when the menu
+   becomes the only navigation. */
+@media (max-width: 768px) {
+  .site-nav .site-theme { display: none; }
+  .nav-links.open .mobile-theme-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem .25rem; font-weight: 700; color: var(--text); }
+  .nav-links.open .mobile-theme-item .poki2-theme { display: flex; gap: 2px; border: 1px solid var(--border); border-radius: 999px; padding: 3px; background: rgba(255,255,255,.04); }
+  .nav-links.open .mobile-theme-item .poki2-theme button { min-width: 52px; height: 34px; border: 0; border-radius: 999px; background: none; color: var(--text-muted); cursor: pointer; font-size: 10px; font-weight: 800; letter-spacing: .08em; font-family: inherit; }
+  .nav-links.open .mobile-theme-item .poki2-theme button.on { background: var(--primary); color: #04121a; }
 }
 
 /* ===== Related games ===== */
