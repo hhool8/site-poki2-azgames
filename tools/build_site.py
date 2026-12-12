@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 TPL = SRC / "templates"
 DATA = ROOT / "data"
+PWA = ROOT / "pwa"
 DIST = ROOT / "dist"
 MAIN_SITE_CSS = ROOT / "src" / "styles" / "main.css"
 # main.css is a vendored copy of poki2.online's 04-source/css/style.css
@@ -1144,6 +1145,18 @@ class Site:
         css = self.css_source
         (DIST / "css" / "style.css").write_text(css)
         (DIST / "app.js").write_text(self.js_source)
+
+        # PWA assets (manifest + service worker + icons) shipped from pwa/.
+        if PWA.is_dir():
+            for pwa_file in PWA.glob("*"):
+                if pwa_file.is_file():
+                    shutil.copy2(pwa_file, DIST / pwa_file.name)
+            icon_src = PWA / "icons"
+            if icon_src.is_dir():
+                icon_dst = DIST / "icons"
+                icon_dst.mkdir(exist_ok=True)
+                for icon in icon_src.glob("*.png"):
+                    shutil.copy2(icon, icon_dst / icon.name)
 
         (DIST / "favicon.svg").write_text(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AZ Games">'

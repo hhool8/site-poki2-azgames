@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="/css/style.css?v={{ASSET_V}}">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0b0b18">
   {{ADSENSE_LOADER}}
 </head>
@@ -146,6 +147,11 @@
     });
     apply(document.documentElement.getAttribute('data-theme'));
   })();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
   </script>
 </body>
 </html>
