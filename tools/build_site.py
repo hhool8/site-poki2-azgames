@@ -1184,6 +1184,71 @@ class Site:
         for webp in (DATA / "img").glob("*.webp"):
             shutil.copy2(webp, img_dir / webp.name)
 
+    def stamp_service_worker(self) -> None:
+        """Rewrite the service worker's cache name from the bytes it caches.
+
+        Why this must happen in the build (measured 2026-12-13): pwa/sw.js was
+        shipped verbatim, carrying a hand-written
+        'azgames.poki2.online-pwa-e5897196'. Nothing recomputed it, so editing
+        src/styles/extra.css and rebuilding produced a dist whose
+        css/style.css had changed while the cache name had not — verified by
+        appending a real rule (.az-probe-x{outline:1px solid red}), rebuilding,
+        and watching the token stay identical. That is the failure the name is
+        supposed to prevent: a returning visitor's worker answers cache-first
+        for CSS and JS, so a new stylesheet ships under the old cache key and
+        they keep the old one indefinitely, which is precisely the audience a
+        service worker exists for.
+
+        Which files: every one the worker answers cache-first, taken from the
+        worker's own STATIC regex rather than from its SHELL pre-cache list.
+        SHELL holds four entries and no CSS or JS at all, so a token derived
+        from it would not move when the stylesheet changed — the same mistake
+        fixed on the apex host. The worker file itself is excluded: it matches
+        STATIC via .js and would otherwise be hashed into the very value it
+        carries.
+        """
+        sw_path = DIST / "sw.js"
+        if not sw_path.is_file():
+            return
+        source = sw_path.read_text(encoding="utf-8")
+
+        static_match = re.search(r"const\s+STATIC\s*=\s*/(.+)/[a-z]*\s*;", source)
+        if not static_match:
+            raise SystemExit(
+                "sw.js must declare a STATIC regex so the cache token can be derived"
+            )
+        pattern = re.compile(static_match.group(1), re.I)
+
+        self_path = sw_path.resolve()
+        files = sorted(
+            (p for p in DIST.rglob("*")
+             if p.is_file() and pattern.search(p.name) and p.resolve() != self_path),
+            key=lambda p: p.relative_to(DIST).as_posix(),
+        )
+        if not files:
+            raise SystemExit("sw.js STATIC matched no files; the token would be meaningless")
+
+        digest = hashlib.sha256()
+        for f in files:
+            digest.update(f.relative_to(DIST).as_posix().encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(f.read_bytes())
+            digest.update(b"\0")
+        token = digest.hexdigest()[:8]
+
+        stamped, count = re.subn(
+            r"const\s+CACHE\s*=\s*'[^']*'",
+            f"const CACHE = 'azgames.poki2.online-pwa-{token}'",
+            source,
+        )
+        if count != 1:
+            raise SystemExit(
+                f"expected exactly one `const CACHE = '...'` in sw.js, found {count}"
+            )
+        sw_path.write_text(stamped, encoding="utf-8")
+        print(f"stamped sw cache: azgames.poki2.online-pwa-{token} "
+              f"(over {len(files)} cache-first files)")
+
     def run(self, keep: bool = False) -> None:
         if DIST.exists() and not keep:
             shutil.rmtree(DIST)
@@ -1197,6 +1262,7 @@ class Site:
         self.build_search()
         self.build_static()
         self.build_misc()
+        self.stamp_service_worker()
 
         # --- lastmod bookkeeping -------------------------------------------
         # Second pass over exactly the sitemap URLs, so every one of them is in
@@ -1215,6 +1281,19 @@ class Site:
             f"lastmod: {stats['kept']} kept, {stats['bumped']} bumped (content changed), "
             f"{stats['seeded']} seeded from source date, {stats['unknown']} unknown"
         )
+        # A whole-site bump is almost never 314 pages changing at once: it is what
+        # a shared-template edit looks like, and on 2026-12-13 it happened while
+        # data/sitemap-lastmod.json was left out of the commit, so CI rebuilt from
+        # the old ledger and re-dated everything again. The dates were defensible,
+        # the ledger was not, and nothing said so. Flag the shape loudly; it is
+        # the moment to remember that the ledger is part of the change.
+        bumped, total = stats["bumped"], len(self.lastmods)
+        if total and bumped >= 0.9 * total:
+            print(
+                f"  NOTE: {bumped}/{total} URLs were re-dated at once. If that came "
+                f"from a shared template edit, commit data/sitemap-lastmod.json in "
+                f"the same commit or the next CI build re-dates them again."
+            )
         if self.lastmod_store.unknown:
             preview = ", ".join(self.lastmod_store.unknown[:6])
             more = len(self.lastmod_store.unknown) - 6

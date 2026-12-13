@@ -73,18 +73,58 @@ today = TODAY  # same UTC clock as the builder; never a host-local date
 dates = {loc: lm for loc, lm in pairs}
 distinct = sorted(set(dates.values()))
 
+# How many dated entries existed BEFORE the build whose output we are checking?
+# The store on disk has already been rewritten by that build, so "a single today
+# date" cannot be judged from it alone — a build that re-dates everything leaves
+# a store that looks self-consistent. The committed store is the only record of
+# what the dates were beforehand. Outside a git checkout this is unknown (None)
+# and the lenient first-build reading stays available.
+prior_history: int | None
+prior_entries: int | None
+try:
+    import subprocess
+    _committed = subprocess.run(
+        ["git", "show", "HEAD:data/sitemap-lastmod.json"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+    _prior = {
+        k: v for k, v in json.loads(_committed).items()
+        if isinstance(v, dict) and v.get("lastmod")
+    }
+    prior_entries = len(_prior)
+    prior_history = sum(1 for v in _prior.values() if v["lastmod"] != today.isoformat())
+except Exception:
+    prior_history = prior_entries = None
+
 # 1. more than one date ---------------------------------------------------------
 # A brand-new site legitimately has one date on day one. Once history exists,
 # collapsing back to a single date is the regression, so require real spread
 # whenever the site has had more than one change period.
 if len(distinct) == 1:
     only = distinct[0]
-    # Tolerate it only if today IS that date (first build of a brand-new site).
+    # "Single date == today" was tolerated as a first build. That exemption is
+    # only honest when nothing was re-dated: on 2026-12-13 the PWA commit rewrote
+    # the shared template, a rebuild re-dated all 314 URLs to today, and this
+    # branch called it "acceptable" — certifying a blanket re-date as a first
+    # build while 315 entries of 2026-12-03 sat in the committed store.
+    # Distinguish "nothing was re-dated" from "everything was re-dated today".
     if only != today.isoformat():
         fail(f"all {len(dates)} URLs claim the same lastmod {only} — "
              "that is a build date, not per-page history")
+    elif prior_history:
+        fail(f"all {len(dates)} URLs claim today ({only}) although the committed "
+             f"store held {prior_history} entries dated earlier — that is a "
+             "whole-site re-date, the original blanket-date bug; only a site whose "
+             "content genuinely all changed today may carry a single today date, "
+             "and then the store must be committed with it")
     else:
-        notes.append("single date equals today (acceptable only on a first build)")
+        # Every committed entry already carried today's date (or there were none),
+        # so this build re-dated nothing. Saying "no prior history" here would be
+        # wrong whenever the store is non-empty, so report the real count.
+        had = f"{prior_entries} committed entries already dated today" if prior_entries \
+              else "the store was empty"
+        notes.append(f"single date equals today, and {had}: this build re-dated "
+                     "nothing, consistent with a first build or an unchanged rebuild")
 else:
     ok(f"lastmod spread across {len(distinct)} dates: {', '.join(distinct)}")
 
